@@ -57,6 +57,8 @@ public:
     void SetSelected(int i) { Sel = Tabs.empty() ? -1 : std::clamp(i, 0, Count() - 1); Cursor = Sel; Dirty = true; Refresh(); }
     int  GetSelected() const { return Sel; }
     int  GetCursor() const { return Cursor; }
+    // Which tab is under the point (sprite coordinates) in the last drawn state? -1 = none. (The Form Designer uses this to follow a clicked tab.)
+    int  TabIndexAt(int sx, int sy) { return TabAt(sx, sy); }
 
     bool IsEditing() const override { return State == EDIT_ACTIVE; }
     bool IdleTapActs() const override { return true; }          // one tap on a tab selects it

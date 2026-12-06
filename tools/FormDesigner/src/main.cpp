@@ -400,7 +400,8 @@ static void SetFocus(int i) {
     if (old >= 0 && old != i) SyncFields();          // leaving a field: show what the model really holds (clamped, or the old valid name)
     dirty = true;
 }
-static void FieldEdited(int i) { if (IsPickRow(fieldProp[i])) return; ApplyProp(fieldProp[i], fields[i].text); RefreshGeometry(); SyncFields(); }
+static void FollowTab(const DControl& c);                        // (defined below: the design view follows a tab bar's selected tab)
+static void FieldEdited(int i) { if (IsPickRow(fieldProp[i])) return; ApplyProp(fieldProp[i], fields[i].text); RefreshGeometry(); SyncFields(); if (const FD::ExtraDef* d = ExtraOf(fieldProp[i])) if (Sel() && !strcmp(d->key, "selected")) FollowTab(*Sel()); }
 
 // ---- the colour dialog (modal) ----
 static FD::ColorDialog* colorDlg = nullptr; static int colorDlgProp = -1;
@@ -580,17 +581,33 @@ static void DeleteSel() {
     form.items.erase(form.items.begin() + sel); sel = -1; BuildFields();
 }
 // ---- the right-click menu on a control: delete, centre on the form, to the front / back ----
-static FD::ContextMenu* ctxMenu = nullptr;
-enum { CX_DELETE = 1, CX_HCENTER, CX_VCENTER, CX_BOTH, CX_FRONT, CX_BACK };
+static FD::ContextMenu* ctxMenu = nullptr; static int ctxX = 0, ctxY = 0;
+enum { CX_DELETE = 1, CX_CLONE, CX_HCENTER, CX_VCENTER, CX_BOTH, CX_FRONT, CX_BACK };
+// Clone: the copy follows the mouse as an outline (its top-left keeps the spot that was right-clicked); a primary click sets it down, a secondary click or Esc cancels.
+static bool cloning = false; static DControl cloneC; static int cloneGX = 0, cloneGY = 0;
+static void StartClone(int mx, int my) {
+    DControl* s = Sel(); if (!s) return;
+    cloneC = *s; std::string base = s->name; while (base.size() > 1 && isdigit((unsigned char)base.back())) base.pop_back();     // "btn1" -> "btn", then the first free number: btn2
+    cloneC.name = form.UniqueName(base.c_str());
+    cloneGX = std::max(0, std::min(ToFX(mx) - s->x, s->w - 1)); cloneGY = std::max(0, std::min(ToFY(my) - s->y, s->h - 1));
+    cloning = true; drag = D_NONE; dirty = true; Status("cloning %s as %s: click to place it, right-click or Esc to cancel", s->name.c_str(), cloneC.name.c_str());
+}
+static void CloneXY(int fx, int fy, int& x, int& y) { x = Snap(fx - cloneGX); y = Snap(fy - cloneGY); x = std::min(std::max(x, 0), std::max(0, form.w - cloneC.w)); y = std::min(std::max(y, 0), std::max(0, form.h - cloneC.h)); }
+static void EndClone(bool place, int fx, int fy) {
+    if (!cloning) return; cloning = false; dirty = true;
+    if (!place) { Status("clone cancelled"); return; }
+    DControl c = cloneC; CloneXY(fx, fy, c.x, c.y); c.tabOrder = form.NextTabOrder();
+    form.items.push_back(c); sel = (int)form.items.size() - 1; form.NormalizeMenu(sel); BuildFields(); Status("added %s (a copy of %s)", c.name.c_str(), cloneC.name.c_str());
+}
 static void OpenContextMenu(int mx, int my) {
     DControl* c = Sel(); if (!c) return;
     bool front = sel == (int)form.items.size() - 1, back = sel == 0;
     delete ctxMenu;
     ctxMenu = new FD::ContextMenu(&scr, mx, my, {
-        { "Delete", CX_DELETE, true }, { "", 0, false },
+        { "Delete", CX_DELETE, true }, { "Clone", CX_CLONE, true }, { "", 0, false },
         { "Center horizontally", CX_HCENTER, true }, { "Center vertically", CX_VCENTER, true }, { "Center both", CX_BOTH, true }, { "", 0, false },
         { "Bring to front", CX_FRONT, !front }, { "Send to back", CX_BACK, !back } });
-    drag = D_NONE; focus = -1; dirty = true;
+    ctxX = mx; ctxY = my; drag = D_NONE; focus = -1; dirty = true;
 }
 static void CentreSel(bool h, bool v) {              // centre the selected control on the form
     DControl* c = Sel(); if (!c) return;
@@ -599,16 +616,38 @@ static void CentreSel(bool h, bool v) {              // centre the selected cont
     ClampPos(*c); SyncFields(); dirty = true;
     Status("%s centered %s (x %d, y %d)", c->name.c_str(), h && v ? "both ways" : h ? "horizontally" : "vertically", c->x, c->y);
 }
+// ---- the View drop-down: (All) and every control group; the current one is marked ----
+enum { CX_VIEW0 = 100 };
+static std::vector<std::string> viewChoices;
+// ---- the view follows the tab: the tab bar's selected tab (its "Selected" row, or a click on it) shows that tab's page group ----
+static int TabHit(const DControl& c, int fx, int fy) {                 // which tab of a tab bar is at this form point (-1 = none)
+    lgfx::LGFX_Sprite t(&scr); t.setColorDepth(16); if (!t.createSprite(std::max(1, c.w), std::max(1, c.h))) return -1;
+    DControl d = c; d.x = d.y = 0; auto p = FD::MakeControl(&t, d, 0, 0); p->Push();
+    int r = static_cast<SuperTabBar*>(p.get())->TabIndexAt(fx - c.x, fy - c.y); t.deleteSprite(); return r;
+}
+static void FollowTab(const DControl& c) {
+    if (c.type != FD::C_TABBAR) return;
+    int i = (int)FD::XInt(c, "selected"); if (i < 0 || i >= (int)c.pages.size() || c.pages[(size_t)i].empty()) return;       // a tab without a page group changes nothing
+    viewGroup = c.pages[(size_t)i]; dirty = true;
+}
+static int pressIdx = -1, pressX = 0, pressY = 0, pressFX = 0, pressFY = 0;      // a press on a control: a click without a move on a tab bar picks that tab
+static void OpenViewMenu();                           // (defined after the header layout helpers)
+static void SetView(int k) {                         // k = -1: All, else the k-th control group
+    viewGroup = k >= 0 && k < (int)viewChoices.size() ? viewChoices[(size_t)k] : "";
+    if (sel >= 0 && sel < (int)form.items.size() && !InView(form.items[sel])) { sel = -1; BuildFields(); } dirty = true;
+}
 static void CloseContextMenu() {
     int id = ctxMenu->state == FD::ContextMenu::CHOSEN ? ctxMenu->chosen : 0;
     delete ctxMenu; ctxMenu = nullptr; dirty = true;
     switch (id) {
     case CX_DELETE: DeleteSel(); break;
+    case CX_CLONE: StartClone(ctxX, ctxY); break;
     case CX_HCENTER: CentreSel(true, false); break;
     case CX_VCENTER: CentreSel(false, true); break;
     case CX_BOTH: CentreSel(true, true); break;
     case CX_FRONT: MoveSel(2); break;
     case CX_BACK: MoveSel(3); break;
+    default: if (id >= CX_VIEW0) SetView(id - CX_VIEW0 - 1); break;
     }
 }
 static void Nudge(int dx, int dy) { if (DControl* c = Sel()) { c->x += dx; c->y += dy; ClampPos(*c); SyncFields(); } }
@@ -693,6 +732,11 @@ static int ZRowH() { return zoomSpin ? zoomSpin->GetHeight() : 24; }
 static int RowBtnH() { static int h = 0; if (!h) { SuperPushButton p(&scr, 0, 0, 40, &lgfx::fonts::Font2, "Fit"); p.SetPadding(1); h = p.GetHeight(); } return h; }
 static int RowBtnY() { return ZROW_Y + std::max(0, (ZRowH() - RowBtnH()) / 2); }
 static void DrawRowBtn(int x, int w, const std::string& label, uint16_t border = 0xFFFF) { SuperPushButton b(&scr, x, RowBtnY(), w, &lgfx::fonts::Font2, label); b.SetPadding(1); b.ColBorder = border; b.Push(); }
+static void OpenViewMenu() {
+    viewChoices = form.UsedGroups(); std::vector<FD::ContextMenu::Row> rows; rows.push_back({ std::string(viewGroup.empty() ? "> " : "   ") + "(All)", CX_VIEW0, true });
+    for (size_t k = 0; k < viewChoices.size(); ++k) rows.push_back({ std::string(viewChoices[k] == viewGroup ? "> " : "   ") + viewChoices[k], CX_VIEW0 + 1 + (int)k, true });
+    delete ctxMenu; ctxMenu = new FD::ContextMenu(&scr, ViewX(), RowBtnY() + RowBtnH(), rows); drag = D_NONE; focus = -1; dirty = true;
+}
 static void SetZoom(int z, int ax, int ay) {            // (ax, ay): the screen point that stays where it is (e.g. the mouse)
     z = std::min(std::max(z, ZOOM_MIN), ZOOM_MAX);
     if (z != zoom) {
@@ -819,6 +863,12 @@ static void Render() {
         scr.drawFastHLine(px - 6, py, 13, C_ACCENT); scr.drawFastVLine(px, py - 6, 13, C_ACCENT);
         scr.setTextColor(C_ACCENT); scr.drawString(FD::Info(tool).title, px + 8, py + 4);
     }
+    if (cloning) {                                                           // the copy being placed
+        int cx, cy; CloneXY(ToFX(Input::MouseX()), ToFY(Input::MouseY()), cx, cy);
+        int x0 = ox + Zc(cx), y0 = oy + Zc(cy), w = Zc(cx + cloneC.w) - Zc(cx), h = Zc(cy + cloneC.h) - Zc(cy);
+        scr.fillRectAlpha(x0, y0, w, h, 90, C_ACCENT); scr.drawRect(x0, y0, w, h, C_ACCENT);
+        scr.setFont(&lgfx::fonts::Font2); scr.setTextDatum(lgfx::textdatum_t::top_left); scr.setTextColor(0xFFFF); scr.drawString(cloneC.name.c_str(), x0 + 3, y0 + 2);
+    }
     scr.clearClipRect();
     SyncBars(); surfV.Draw(scr, 0x18C3, 0x4A69, C_ACCENT); surfH.Draw(scr, 0x18C3, 0x4A69, C_ACCENT);        // the surface's bars (only when the zoomed form is larger than the viewport)
 
@@ -910,6 +960,15 @@ static void Render() {
 // ---- input ----
 static void Handle(const InputEvent& e) {
     if (ctxMenu) { ctxMenu->Event(e); dirty = true; if (ctxMenu->state != FD::ContextMenu::OPEN) CloseContextMenu(); return; }      // the pop-up menu gets every event until it closes
+    if (cloning) {                                                                                  // placing a clone: primary click sets it, secondary click / Esc cancels
+        if (e.type == InputEvent::MOVE) { dirty = true; return; }
+        if (e.type == InputEvent::DOWN) {
+            bool onSurface = e.x >= VX && e.x < VX + VW && e.y >= VY && e.y < VY + VH;
+            EndClone(e.button == SDL_BUTTON_LEFT && onSurface, ToFX(e.x), ToFY(e.y)); return;
+        }
+        if (e.type == InputEvent::UP) return;
+        if (e.type == InputEvent::KEY_DOWN) { if (e.key == SDLK_ESCAPE) EndClone(false, 0, 0); return; }
+    }
     if (richDlg) { richDlg->Event(e); dirty = true; if (richDlg->state != FD::RichTextEditor::OPEN) CloseRichDialog(); return; }
     if (helpDlg) { helpDlg->Event(e); dirty = true; if (!helpDlg->open) { delete helpDlg; helpDlg = nullptr; } return; }
     if (boxDlg) { boxDlg->Event(e); dirty = true; if (boxDlg->state != FD::MessageBoxEditor::OPEN) CloseBoxDialog(); return; }
@@ -968,10 +1027,8 @@ static void Handle(const InputEvent& e) {
             break;
         }
         if (InRect(e.x, e.y, GridX(), RowBtnY(), GRID_W, RowBtnH())) { SetFocus(-1); CycleGrid(); dirty = true; break; }
-        if (InRect(e.x, e.y, ViewX(), RowBtnY(), VIEW_W, RowBtnH())) {         // the design view: All -> each control group in turn -> All
-            SetFocus(-1); std::vector<std::string> gs = form.UsedGroups(); size_t at = 0;
-            for (size_t k = 0; k < gs.size(); ++k) if (gs[k] == viewGroup) at = k + 1;
-            viewGroup = at < gs.size() ? gs[at] : ""; if (sel >= 0 && sel < (int)form.items.size() && !InView(form.items[sel])) { sel = -1; BuildFields(); } dirty = true; break;
+        if (InRect(e.x, e.y, ViewX(), RowBtnY(), VIEW_W, RowBtnH())) {         // the design view: a drop-down list, (All) first, then each control group
+            SetFocus(-1); OpenViewMenu(); break;
         }
         if (InRect(e.x, e.y, ZSPIN_X, ZROW_Y, ZSPIN_W, ZRowH())) {          // the zoom spin box: click the left / right third, or drag up / down
             SetFocus(-1); spinPX = e.x; spinPY = e.y; spinDrag = true; spinStarted = false;
@@ -1024,13 +1081,17 @@ static void Handle(const InputEvent& e) {
             if (int hnd = HitHandle(fx, fy)) { drag = hnd == -2 ? D_RESIZE_T : hnd == 2 ? D_RESIZE_B : hnd < 0 ? D_RESIZE_L : D_RESIZE_R; dragRight = Sel()->x + Sel()->w; dragBottom = Sel()->y + Sel()->h; break; }
             int i = HitControl(fx, fy);
             Select(i);
-            if (i >= 0) { drag = D_MOVE; dragDX = fx - form.items[i].x; dragDY = fy - form.items[i].y; }
+            if (i >= 0) { drag = D_MOVE; dragDX = fx - form.items[i].x; dragDY = fy - form.items[i].y; pressIdx = i; pressX = form.items[i].x; pressY = form.items[i].y; pressFX = fx; pressFY = fy; }
         }
         break; }
     case InputEvent::UP:
         if (spinDrag) { SpinPointer(spinStarted ? SuperPointerEvent::DRAG_END : SuperPointerEvent::TAP, e.x, e.y); SpinPump(); spinDrag = false; }
         if (barDrag) { barDrag->Up(); barDrag = nullptr; }
-        drag = D_NONE; break;
+        if (drag == D_MOVE && pressIdx >= 0 && pressIdx < (int)form.items.size() && pressIdx == sel) {                 // a click (no move) on a tab bar: that tab becomes the selected one and the view follows it
+            DControl& c = form.items[(size_t)pressIdx];
+            if (c.type == FD::C_TABBAR && c.x == pressX && c.y == pressY) { int t = TabHit(c, pressFX, pressFY); if (t >= 0) { if (const FD::ExtraDef* d = FD::FindExtra(c.type, "selected")) FD::ExtraSet(c, *d, std::to_string(t)); FollowTab(c); SyncFields(); Status("%s: tab %d (%s)", c.name.c_str(), t, c.list[(size_t)t].c_str()); } }
+        }
+        pressIdx = -1; drag = D_NONE; break;
     case InputEvent::WHEEL:
         if (e.x >= 18 && e.x < 292 && e.y >= TREE_Y0 - 22 && e.y < TREE_BOT) { treeFirst -= e.wheel; ClampTree(); dirty = true; break; }      // the controls-on-form list scrolls
         if (e.x >= 1000 && e.x < 1390 && e.y >= 56 && e.y < 810) { propScroll -= e.wheel * FIELD_GAP * 2; ClampPropScroll(); dirty = true; break; }      // the property panel scrolls
@@ -2201,13 +2262,31 @@ static void SelfTest() {
                 && gf.items[0].ctlGroup.empty() && gf.items[1].ctlGroup.empty() && gf.items[2].ctlGroup == "G_OK" && !gf.items[2].visible && !gf.items[2].enabled, "groups: unsafe group names or names that are a control's name in a file are dropped; visible / enabled are read"); }
         // the design view
         viewGroup.clear(); Select(3); Check(viewGroup.empty(), "view: starts on All");
-        Click(ViewX() + 10, ZROW_Y + 5); Check(viewGroup == "GRP_HOME" && sel == -1, "view: the View button goes to the first group (and deselects a control that is no longer shown)");
+        auto ViewPick = [&](int row) { Click(ViewX() + 10, ZROW_Y + 5); Check(ctxMenu != nullptr, "view: the View button opens a drop-down"); Click(ctxMenu->Left() + 10, ctxMenu->RowY(row) + 4); };
+        Click(ViewX() + 10, ZROW_Y + 5); Check(ctxMenu != nullptr && ctxMenu->RowCount() == (int)form.UsedGroups().size() + 1, "view: the drop-down lists (All) and every control group"); { InputEvent k; k.type = InputEvent::KEY_DOWN; k.key = SDLK_ESCAPE; Handle(k); } Check(viewGroup.empty() && ctxMenu == nullptr, "view: Esc closes the drop-down and changes nothing");
+        ViewPick(1); Check(viewGroup == "GRP_HOME" && sel == -1, "view: choosing the first group shows it (and deselects a control that is no longer shown)");
         Check(HitControl(10, 52) == 1 && HitControl(10, 125) == -1, "view: a control of another page cannot be clicked, one of the shown group can");
-        Click(ViewX() + 10, ZROW_Y + 5); Check(viewGroup == "GRP_SETTINGS" && HitControl(10, 52) == -1 && HitControl(10, 125) == 3, "view: ... then the next group");
-        Click(ViewX() + 10, ZROW_Y + 5); Check(viewGroup.empty() && HitControl(10, 52) == 1, "view: ... then back to All");
+        ViewPick(2); Check(viewGroup == "GRP_SETTINGS" && HitControl(10, 52) == -1 && HitControl(10, 125) == 3, "view: ... choosing another group switches to it");
+        ViewPick(0); Check(viewGroup.empty() && HitControl(10, 52) == 1, "view: ... (All) shows everything again");
         viewGroup = "GRP_HOME"; Select(3); Check(viewGroup == "GRP_SETTINGS" && sel == 3, "view: selecting a control of another page (from the tree) switches the view to its group");
         Select(0); Check(viewGroup == "GRP_SETTINGS" && sel == 0, "view: a control without a group is shown in every view");
         viewGroup.clear();
+        {   // the view follows the tab
+            DControl& tb = form.items[0]; tb.pages = { "GRP_HOME", "GRP_SETTINGS", "" }; Check(tb.list.size() == 3, "follow: the sample tab bar has three tabs");
+            auto TabX = [&](int t) { int a = -1, b = -1; for (int x = tb.x; x < tb.x + tb.w; ++x) if (TabHit(tb, x, tb.y + tb.h / 2) == t) { if (a < 0) a = x; b = x; } return a < 0 ? -1 : (a + b) / 2; };      // the middle of the tab
+            int x1 = TabX(1), x2 = TabX(2), x0 = TabX(0); Check(x0 >= 0 && x1 > x0 && x2 > x1, "follow: each tab can be found on the surface");
+            auto ClickTab = [&](int t) { Click(FormOX() + Zc(TabX(t)), FormOY() + Zc(tb.y + tb.h / 2)); };
+            Select(1); ClickTab(1); Check(sel == 0 && XInt(tb, "selected") == 1 && viewGroup == "GRP_SETTINGS", "follow: a click on a tab selects it and the view shows that tab's page");
+            ClickTab(0); Check(XInt(tb, "selected") == 0 && viewGroup == "GRP_HOME", "follow: ... another tab, another page");
+            ClickTab(2); Check(XInt(tb, "selected") == 2 && viewGroup == "GRP_HOME", "follow: a tab without a page group selects it but leaves the view alone");
+            { InputEvent v = ev(InputEvent::DOWN, FormOX() + Zc(x1), FormOY() + Zc(tb.y + tb.h / 2)); Handle(v); Handle(ev(InputEvent::MOVE, FormOX() + Zc(x1) + 40, FormOY() + Zc(tb.y + tb.h / 2) + 40)); v.type = InputEvent::UP; Handle(v); }
+            Check(XInt(tb, "selected") == 2 && viewGroup == "GRP_HOME" && tb.x != 8, "follow: dragging the tab bar moves it and does not pick a tab");
+            tb.x = 8; tb.y = 8; ExtraSet(tb, *FindExtra(C_TABBAR, "selected"), "0"); viewGroup.clear();
+            { Select(0); int r = -1; for (int i = 0; i < nFields; ++i) if (const FD::ExtraDef* d = ExtraOf(fieldProp[i])) if (!strcmp(d->key, "selected")) r = i;
+              tb.pages = { "GRP_HOME", "GRP_SETTINGS", "" }; EnsureRowVisible(r); Click(FIELD_X + 20, FieldY(r) + 5); Key(SDLK_a, KMOD_LCTRL); Type("1"); Key(SDLK_RETURN);
+              Check(r >= 0 && XInt(tb, "selected") == 1 && viewGroup == "GRP_SETTINGS", "follow: typing the Selected row shows that tab's page too"); }
+            tb.pages.clear(); viewGroup.clear();
+        }
         // tab pages in the items dialog
         Select(0);
         auto OpenTabs = [&]() { int r = GR(P_ITEMS); EnsureRowVisible(r); Click(FIELD_X + FIELD_W - 30, FieldY(r) + 5); };
@@ -2783,7 +2862,7 @@ static void SelfTest() {
             form.Clear(); for (int k = 0; k < 3; ++k) { Place(C_LABEL, 8, 8); form.items.back().name = "m" + std::to_string(k + 1); form.items.back().x = 10 + k * 80; form.items.back().y = 10; form.items.back().w = 60; } sel = -1; BuildFields();
             auto RClick = [&](int x, int y) { InputEvent v = ev(InputEvent::DOWN, x, y); v.button = SDL_BUTTON_RIGHT; Handle(v); v.type = InputEvent::UP; Handle(v); };
             auto sx = [&](const DControl& c) { return FormOX() + Zc(c.x) + 5; }; auto sy = [&](const DControl& c) { return FormOY() + Zc(c.y) + 5; };
-            auto Pick = [&](int id) { int row = id == CX_DELETE ? 0 : id == CX_HCENTER ? 2 : id == CX_VCENTER ? 3 : id == CX_BOTH ? 4 : id == CX_FRONT ? 6 : 7; Click(ctxMenu->Left() + 10, ctxMenu->RowY(row) + 4); };
+            auto Pick = [&](int id) { int row = id == CX_DELETE ? 0 : id == CX_CLONE ? 1 : id == CX_HCENTER ? 3 : id == CX_VCENTER ? 4 : id == CX_BOTH ? 5 : id == CX_FRONT ? 7 : 8; Click(ctxMenu->Left() + 10, ctxMenu->RowY(row) + 4); };
             RClick(FormOX() + Zc(300), FormOY() + Zc(100)); Check(ctxMenu == nullptr, "context menu: a right-click on empty form space opens nothing");
             RClick(sx(form.items[1]), sy(form.items[1])); Check(ctxMenu != nullptr && sel == 1, "context menu: a right-click on a control selects it and opens the menu");
             Handle(ev(InputEvent::DOWN, 5, 5)); Check(ctxMenu == nullptr && form.items.size() == 3 && sel == 1, "context menu: a click outside closes it and does nothing else");
@@ -2794,9 +2873,25 @@ static void SelfTest() {
             form.items[1].x = 90; form.items[1].y = 10; Select(0); RClick(sx(form.items[0]), sy(form.items[0])); Pick(CX_FRONT);
             Check(form.items.back().name == "m1" && sel == 2, "context menu: Bring to front moves the control last");
             RClick(sx(form.items[2]), sy(form.items[2])); Pick(CX_BACK); Check(form.items[0].name == "m1" && sel == 0, "context menu: Send to back moves the control first");
-            RClick(sx(form.items[0]), sy(form.items[0])); int before = sel; Click(ctxMenu->Left() + 10, ctxMenu->RowY(7) + 4); Check(ctxMenu != nullptr && sel == before && form.items[0].name == "m1", "context menu: a greyed row (Send to back on the back control) does nothing and the menu stays open"); { InputEvent k; k.type = InputEvent::KEY_DOWN; k.key = SDLK_ESCAPE; Handle(k); }
+            RClick(sx(form.items[0]), sy(form.items[0])); int before = sel; Click(ctxMenu->Left() + 10, ctxMenu->RowY(8) + 4); Check(ctxMenu != nullptr && sel == before && form.items[0].name == "m1", "context menu: a greyed row (Send to back on the back control) does nothing and the menu stays open"); { InputEvent k; k.type = InputEvent::KEY_DOWN; k.key = SDLK_ESCAPE; Handle(k); }
             RClick(sx(form.items[0]), sy(form.items[0])); Pick(CX_DELETE); Check(form.items.size() == 2 && sel == -1, "context menu: Delete removes the control");
             tool = 0; RClick(300, 300); Check(tool == -1 && ctxMenu == nullptr, "context menu: a right-click with a tool picked drops the tool");
+            {   // clone
+                form.Clear(); Place(C_LABEL, 8, 8); form.items.back().name = "lab1"; form.items.back().x = 10; form.items.back().y = 10; form.items.back().w = 60; form.items.back().text = "Hi"; sel = -1; BuildFields();
+                RClick(sx(form.items[0]), sy(form.items[0])); Pick(CX_CLONE);
+                Check(ctxMenu == nullptr && cloning && form.items.size() == 1, "clone: the menu row starts a clone and adds nothing yet");
+                Handle(ev(InputEvent::DOWN, FormOX() + Zc(200) + 5, FormOY() + Zc(100) + 5));
+                Check(!cloning && form.items.size() == 2 && form.items[1].name == "lab2" && form.items[1].text == "Hi" && form.items[1].w == 60 && sel == 1, "clone: a primary click places a copy named lab2, selected");
+                Check(std::abs(form.items[1].x - 200) <= grid && std::abs(form.items[1].y - 100) <= grid, "clone: it lands where it was dragged, keeping the grab point");
+                RClick(sx(form.items[0]), sy(form.items[0])); Pick(CX_CLONE); Handle(ev(InputEvent::MOVE, 300, 300));
+                { InputEvent v = ev(InputEvent::DOWN, FormOX() + Zc(120), FormOY() + Zc(60)); v.button = SDL_BUTTON_RIGHT; Handle(v); }
+                Check(!cloning && form.items.size() == 2, "clone: a secondary click cancels");
+                RClick(sx(form.items[0]), sy(form.items[0])); Pick(CX_CLONE); { InputEvent k; k.type = InputEvent::KEY_DOWN; k.key = SDLK_ESCAPE; Handle(k); }
+                Check(!cloning && form.items.size() == 2, "clone: Esc cancels");
+                RClick(sx(form.items[1]), sy(form.items[1])); Pick(CX_CLONE); Handle(ev(InputEvent::DOWN, FormOX() + Zc(20), FormOY() + Zc(150)));
+                Check(form.items.size() == 3 && form.items[2].name == "lab3" && !form.NameTaken("zzz"), "clone: cloning lab2 gives lab3 (the next free number)");
+                form.Clear(); sel = -1; BuildFields();
+            }
             form.Clear(); sel = -1; BuildFields();
         }
         {   // SuperControl::GetControlType
