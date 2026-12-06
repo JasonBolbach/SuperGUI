@@ -4,6 +4,7 @@
 // In your sketch:
 //     #include "UserForm.h"
 //     UserForm ui(&lcd, &Enc, &BtnA, &BtnB);   // lcd: your display; Enc, BtnA, BtnB: your encoder and two buttons
+//     (touch screen: add a SuperTouch as the last argument, UserForm ui(&lcd, &Enc, &BtnA, &BtnB, &touch);)
 //     setup():  ui.Show();                          // draws the form
 //     loop():   ui.Service();                       // focus, editing and the handlers below
 #pragma once
@@ -11,21 +12,22 @@
 
 class UserForm : public UserFormBase {
 public:
-    UserForm(lgfx::LovyanGFX* dst, SuperEncoder* enc, SuperButton* btnA, SuperButton* btnB) : UserFormBase(dst, enc, btnA, btnB) {
-        // Your start-up code: set initial values, e.g. rb1.ColFg = 0xFFE0.
+    UserForm(lgfx::LovyanGFX* dst, SuperEncoder* enc, SuperButton* btnA, SuperButton* btnB, SuperTouch* touch = nullptr) : UserFormBase(dst, enc, btnA, btnB, touch) {
+        // Your start-up code: set initial values, e.g. lblTitle.ColFg = 0xFFE0.
+
+        // Settings for EVERY control at once (SuperForm). Uncomment what you need:
+        // Form.SetAbort(Quitting);                    // bool Quitting(): return true to cancel a running edit (e.g. the window was closed)
+        // Form.ApplyTheme(SuperTheme::Dark());        // one theme for all controls (sizes can change: clear the screen and Show() afterwards)
+        // Form.SetBorderStyle(SuperControl::BORDER_SLEEK);   // one border style for all controls
+        // Form.SetEnabled(false);                     // enable / dim every control
+        // Form.ForEach([](SuperControl* c, void*) { c->SetPadding(4); });   // anything else: your own function for every control
     }
 
 protected:
-    void rb1_Change() override {
-        // rb1 changed: rGrp1.GetSelected() is the selected radio button of the group.
-        printf("rb1_Change\n");
+    void tabMain_Change() override {
+        // tabMain: the cursor moved to another tab: tabMain.GetCursor() is its index.
     }
-    void rb2_Change() override {
-        // rb2 changed: rGrp1.GetSelected() is the selected radio button of the group.
-        printf("rb2_Change\n");
-    }
-    void rb3_Change() override {
-        // rb3 changed: rGrp1.GetSelected() is the selected radio button of the group.
-        printf("rb3_Change\n");
+    void tabMain_Accept() override {
+        // tabMain: a tab was chosen: tabMain.GetSelected() is its index (show that page). The page (control group) of that tab is already shown.
     }
 };

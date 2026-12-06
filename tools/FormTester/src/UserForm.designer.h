@@ -3,13 +3,21 @@
 #pragma once
 #include <LovyanGFX.hpp>
 #include <SuperForm.h>
+#include <SuperLabel.h>
 #include <SuperMessageBox.h>
-#include <SuperRadioButton.h>
+#include <SuperTabBar.h>
 
 class UserFormBase {
 public:
-    static constexpr int FormWidth = 320, FormHeight = 240;
+    static constexpr int FormWidth = 480, FormHeight = 320;
     static constexpr uint16_t FormBackColor = 0x0000;
+
+    // control groups (SuperControl::SetGroup; use them with Form.SetGroupVisible / SetGroupEnabled / ShowPage)
+    static constexpr uint16_t cGrpOverview = 1;
+    static constexpr uint16_t cGrpCoolant = 2;
+    static constexpr uint16_t cGrpTemperature = 3;
+    static constexpr uint16_t cGrpPower = 4;
+    static constexpr uint16_t cGrpSettings = 5;
 
     // message boxes: <box>_Ask() returns the index of the chosen button, or MSG_CANCELLED (<box>_Poll() returns MSG_PENDING while the box is open)
     static constexpr int MSG_CANCELLED = -1, MSG_PENDING = -2;
@@ -17,21 +25,30 @@ public:
     static constexpr int MSG_YESNO_YES = 0;
     static constexpr int MSG_YESNO_NO = 1;
 
-    SuperRadioButton rb1;
-    SuperRadioButton rb2;
-    SuperRadioButton rb3;
-    SuperRadioGroup rGrp1;
+    SuperLabel lblTitle;
+    SuperTabBar tabMain;
+    SuperLabel lblOverview;
+    SuperLabel lblCoolant;
+    SuperLabel lblTemp;
+    SuperLabel lblPower;
+    SuperLabel lblSettings;
     SuperMessageBox msgYesNo;
     SuperForm Form;
 
-    UserFormBase(lgfx::LovyanGFX* dst, SuperEncoder* enc, SuperButton* btnA, SuperButton* btnB)
-        : rb1(dst, 56, 48, 120, &lgfx::fonts::Font2, "High"),
-          rb2(dst, 56, 72, 120, &lgfx::fonts::Font2, "Medium"),
-          rb3(dst, 56, 96, 120, &lgfx::fonts::Font2, "Low"),
+    UserFormBase(lgfx::LovyanGFX* dst, SuperEncoder* enc, SuperButton* btnA, SuperButton* btnB, SuperTouch* touch = nullptr)
+        : lblTitle(dst, 8, 8, 464, &lgfx::fonts::FreeSerifBoldItalic24pt7b, "Laser Monitor"),
+          tabMain(dst, 0, 48, 480, &lgfx::fonts::Font2, enc, btnA, btnB),
+          lblOverview(dst, 160, 192, 160, &lgfx::fonts::Yellowtail_32, "Overview"),
+          lblCoolant(dst, 32, 120, 200, &lgfx::fonts::AsciiFont24x48, "Coolant!"),
+          lblTemp(dst, 8, 272, 408, &lgfx::fonts::FreeSerifBold24pt7b, "Temperature"),
+          lblPower(dst, 136, 80, 252, &lgfx::fonts::FreeSansBold24pt7b, "Power"),
+          lblSettings(dst, 328, 208, 100, &lgfx::fonts::Satisfy_24, "Settings"),
           msgYesNo(dst, 180, &lgfx::fonts::Font2, enc, btnA, btnB),
           Form(enc, btnA),
           Dst(dst) {
+        if (touch) Form.SetTouch(touch);                  // optional touch screen: the form takes taps, drags and long presses
         InitializeComponent();
+        tabMain_ShowPage(tabMain.GetSelected(), false);       // the first tab's page is shown, the others are hidden
     }
     virtual ~UserFormBase() {}
 
@@ -39,6 +56,12 @@ public:
     void Show() { Dst->fillScreen(FormBackColor); Form.Draw(); }
     // Call every loop pass: focus handling and editing (see SuperForm).
     SuperEditState Service() { return Form.Service(); }
+
+    // tabMain: shows the controls of the chosen tab's group and hides the other tabs' (called when a tab is chosen)
+    void tabMain_ShowPage(int index, bool draw = true) {
+        static const uint16_t pages[] = { cGrpOverview, cGrpCoolant, cGrpTemperature, cGrpPower, cGrpSettings };
+        Form.ShowPage(pages, 5, (index >= 0 && index < 5) ? pages[index] : 0, draw);
+    }
 
     // msgYesNo: shows the message box and waits for the answer: the index of the chosen button (MSG_YESNO_YES, MSG_YESNO_NO), or MSG_CANCELLED. The form is redrawn afterwards.
     int msgYesNo_Ask() { return msgYesNo.BeginEdit() ? msgYesNo.GetResult() : MSG_CANCELLED; }
@@ -48,26 +71,39 @@ public:
 
 protected:
     // Events: override these in your own class.
-    virtual void rb1_Change() {}
-    virtual void rb2_Change() {}
-    virtual void rb3_Change() {}
+    virtual void tabMain_Change() {}
+    virtual void tabMain_Accept() {}
 
 private:
     lgfx::LovyanGFX* Dst;
 
     void InitializeComponent() {
-        // rb1 (Radio Button)
-        rb1.SetOnChange(rb1_ChangeThunk, this);
-        rGrp1.Add(&rb1);
-        Form.Add(&rb1);
-        // rb2 (Radio Button)
-        rb2.SetOnChange(rb2_ChangeThunk, this);
-        rGrp1.Add(&rb2);
-        Form.Add(&rb2);
-        // rb3 (Radio Button)
-        rb3.SetOnChange(rb3_ChangeThunk, this);
-        rGrp1.Add(&rb3);
-        Form.Add(&rb3);
+        // lblTitle (Label)
+        lblTitle.SetAlign(SuperControl::ALIGN_CENTER);
+        Form.Add(&lblTitle, false);
+        // tabMain (Tab Bar)
+        tabMain.SetBorder(1, 0xFFFF);
+        tabMain.TabPad = 16;
+        tabMain.SetItems({ "Overview", "Coolant Flow", "Temperature", "Power", "Settings" });
+        tabMain.SetOnChange(tabMain_ChangeThunk, this);
+        tabMain.SetOnAccept(tabMain_AcceptThunk, this);
+        Form.Add(&tabMain);
+        // lblOverview (Label)
+        lblOverview.SetAlign(SuperControl::ALIGN_CENTER);
+        lblOverview.SetGroup(cGrpOverview);
+        Form.Add(&lblOverview, false);
+        // lblCoolant (Label)
+        lblCoolant.SetGroup(cGrpCoolant);
+        Form.Add(&lblCoolant, false);
+        // lblTemp (Label)
+        lblTemp.SetGroup(cGrpTemperature);
+        Form.Add(&lblTemp, false);
+        // lblPower (Label)
+        lblPower.SetGroup(cGrpPower);
+        Form.Add(&lblPower, false);
+        // lblSettings (Label)
+        lblSettings.SetGroup(cGrpSettings);
+        Form.Add(&lblSettings, false);
         // msgYesNo (message box)
         msgYesNo.SetMessage("Confirm?");
         msgYesNo.AddButton("Yes");
@@ -75,9 +111,8 @@ private:
         msgYesNo.SetDefault(1);
         msgYesNo.SetRestore(msgYesNo_RestoreThunk, this);      // the form redraws what the box covered
     }
-    static void rb1_ChangeThunk(void* u) { static_cast<UserFormBase*>(u)->rb1_Change(); }
-    static void rb2_ChangeThunk(void* u) { static_cast<UserFormBase*>(u)->rb2_Change(); }
-    static void rb3_ChangeThunk(void* u) { static_cast<UserFormBase*>(u)->rb3_Change(); }
+    static void tabMain_ChangeThunk(void* u) { static_cast<UserFormBase*>(u)->tabMain_Change(); }
+    static void tabMain_AcceptThunk(void* u) { auto* s = static_cast<UserFormBase*>(u); s->tabMain_ShowPage(s->tabMain.GetSelected()); s->tabMain_Accept(); }
     static void msgYesNo_RestoreThunk(void* u) {
         auto* s = static_cast<UserFormBase*>(u);
         s->Form.Redraw(s->msgYesNo.GetX(), s->msgYesNo.GetY(), s->msgYesNo.GetWidth(), s->msgYesNo.GetHeight(), FormBackColor);
