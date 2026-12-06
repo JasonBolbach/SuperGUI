@@ -3,6 +3,10 @@
 # Needs SDL2 (macOS: brew install sdl2 cmake) and a LovyanGFX checkout. By default LovyanGFX is looked up next to this repository
 # (../../../LovyanGFX); otherwise pass  -DLGFX_ROOT=/path/to/LovyanGFX
 cmake_minimum_required(VERSION 3.10)
+if(POLICY CMP0091)
+    cmake_policy(SET CMP0091 NEW)   # lets MSVC_RUNTIME_LIBRARY pick the static CRT (/MT) on Windows
+endif()
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")   # ignored by non-MSVC compilers
 project(SuperGUI_SDL_Demo)
 
 add_definitions(-DLGFX_SDL)
@@ -53,6 +57,10 @@ elseif(CMAKE_SYSTEM_NAME MATCHES "Windows")
     target_compile_definitions(${PROJECT_NAME} PRIVATE _CRT_SECURE_NO_WARNINGS _CRT_NONSTDC_NO_WARNINGS)   # getenv/fopen/strncpy/sscanf "deprecated" warnings
     if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
         target_compile_options(${PROJECT_NAME} PRIVATE -Wno-inconsistent-missing-override)                 # SuperGUI widget overrides without 'override'
+    endif()
+    # Portable build: only SDL2.dll (copied above) has to sit next to the exe. Link the compiler runtime statically.
+    if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" OR MINGW)
+        target_link_options(${PROJECT_NAME} PRIVATE -static -static-libgcc -static-libstdc++)               # no libstdc++-6 / libgcc_s / libwinpthread DLLs
     endif()
 elseif(CMAKE_SYSTEM_NAME MATCHES "Darwin")
     find_package(SDL2 REQUIRED COMPONENTS SDL2)
