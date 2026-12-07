@@ -1,9 +1,13 @@
 {
-  "form": { "name": "UserForm", "width": 320, "height": 240, "backColor": "0x0000", "outputPath": "/Users/owner/Documents/lib/SuperGUI/tools/FormTester/src" },
+  "form": { "name": "UserForm", "width": 480, "height": 320, "backColor": "0x0000", "outputPath": "C:\\Users\\JB\\source\\repos\\supergui\\tools\\FormTester\\src", "groupIds": { "cGrpOverview": 1, "cGrpCoolant": 2, "cGrpTemperature": 3, "cGrpPower": 4, "cGrpSettings": 5 } },
   "controls": [
-    { "type": "SuperRadioButton", "name": "rb1", "text": "High", "font": "Font2", "textColor": "0xFFFF", "backColor": "0x0000", "borderColor": "0xFFFF", "group": "rGrp1", "x": 56, "y": 48, "width": 120 },
-    { "type": "SuperRadioButton", "name": "rb2", "text": "Medium", "font": "Font2", "textColor": "0xFFFF", "backColor": "0x0000", "borderColor": "0xFFFF", "group": "rGrp1", "x": 56, "y": 72, "width": 120 },
-    { "type": "SuperRadioButton", "name": "rb3", "text": "Low", "font": "Font2", "textColor": "0xFFFF", "backColor": "0x0000", "borderColor": "0xFFFF", "group": "rGrp1", "x": 56, "y": 96, "width": 120 }
+    { "type": "SuperLabel", "name": "lblTitle", "text": "Laser Monitor", "font": "FreeSerifBoldItalic24pt7b", "textColor": "0xFFFF", "backColor": "0x0000", "borderColor": "0xFFFF", "align": "center", "x": 8, "y": 8, "width": 464 },
+    { "type": "SuperTabBar", "name": "tabMain", "text": "", "font": "Font2", "textColor": "0xFFFF", "backColor": "0x0000", "borderColor": "0xFFFF", "items": [{ "text": "Overview", "group": "cGrpOverview" }, { "text": "Coolant Flow", "group": "cGrpCoolant" }, { "text": "Temperature", "group": "cGrpTemperature" }, { "text": "Power", "group": "cGrpPower" }, { "text": "Settings", "group": "cGrpSettings" }], "borderSize": 1, "tabPad": 16, "x": 0, "y": 48, "width": 480 },
+    { "type": "SuperLabel", "name": "lblOverview", "text": "Overview", "font": "Yellowtail_32", "textColor": "0xFFFF", "backColor": "0x0000", "borderColor": "0xFFFF", "controlGroup": "cGrpOverview", "align": "center", "x": 160, "y": 192, "width": 160 },
+    { "type": "SuperLabel", "name": "lblCoolant", "text": "Coolant!", "font": "AsciiFont24x48", "textColor": "0xFFFF", "backColor": "0x0000", "borderColor": "0xFFFF", "controlGroup": "cGrpCoolant", "x": 32, "y": 120, "width": 200 },
+    { "type": "SuperLabel", "name": "lblTemp", "text": "Temperature", "font": "FreeSerifBold24pt7b", "textColor": "0xFFFF", "backColor": "0x0000", "borderColor": "0xFFFF", "controlGroup": "cGrpTemperature", "x": 8, "y": 272, "width": 408 },
+    { "type": "SuperLabel", "name": "lblPower", "text": "Power", "font": "FreeSansBold24pt7b", "textColor": "0xFFFF", "backColor": "0x0000", "borderColor": "0xFFFF", "controlGroup": "cGrpPower", "x": 136, "y": 80, "width": 252 },
+    { "type": "SuperLabel", "name": "lblSettings", "text": "Settings", "font": "Satisfy_24", "textColor": "0xFFFF", "backColor": "0x0000", "borderColor": "0xFFFF", "controlGroup": "cGrpSettings", "x": 328, "y": 208, "width": 100 }
   ],
   "messageBoxes": [
     { "name": "msgYesNo", "width": 180,

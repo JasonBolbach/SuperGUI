@@ -122,7 +122,7 @@ private:
     int BlockHeight() {
         Layout();
         Spr.setFont(Font);
-        if (Rich) return std::max(Spr.fontHeight(), SuperRich::ContentHeight(RichLines, Gap) - Gap);
+        if (Rich) return std::max<int32_t>(Spr.fontHeight(), SuperRich::ContentHeight(RichLines, Gap) - Gap);
         int n = std::max(1, (int)Lines.size());
         return n * Spr.fontHeight() + (n - 1) * Gap;
     }
