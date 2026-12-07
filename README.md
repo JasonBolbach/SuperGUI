@@ -1,6 +1,6 @@
 # SuperGUI
 
-Header-only input helpers and LovyanGFX UI controls for Arduino-framework microcontrollers: debounced buttons, accelerated rotary encoders, touch gestures, and a form of ready-made controls (input/spin/list/combo/menu/tabs/slider/color picker and more) driven by any of them.
+A complete GUI toolkit for Arduino-framework microcontrollers on LovyanGFX displays: a form of ready-made controls (text/number/time input, list, combo, menu, tabs, buttons, check/radio, slider, gauge, dial, graph, progress bar, rich text, colour picker, message box) driven by rotary encoder, buttons or touch, plus the debounced-button, accelerated-encoder and touch-gesture drivers behind them. A desktop Form Designer lays out forms and generates the code.
 
 | Header | What it does |
 |---|---|

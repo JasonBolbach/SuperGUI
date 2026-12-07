@@ -1,8 +1,8 @@
 {
   "name": "SuperGUI",
-  "version": "1.4.0",
-  "description": "Header-only input helpers for microcontrollers: debounced buttons with click-length and double-click detection, accelerated quadrature encoders, and single-touch gestures. Plus a set of LovyanGFX UI controls (input box, spin box, list, combo, menu, tabs, slider, color picker, ...).",
-  "keywords": "button, debounce, click, encoder, rotary, quadrature, touch, gesture, drag, gui, ui, widgets, controls, form, lovyangfx, display, tft, esp32, rp2040, pico",
+  "version": "1.4.1",
+  "description": "Complete GUI toolkit for microcontrollers (ESP32, RP2040/RP2350) on LovyanGFX: a form of ready-made controls (text/number/time/list/combo/menu/tabs, buttons, checkbox/radio, slider, gauge, dial, graph, progress bar, rich text, colour picker, message box) driven by rotary encoder, buttons or touch, plus debounced-button, accelerated-encoder and touch-gesture input drivers and a desktop Form Designer.",
+  "keywords": "button, dial, gauge, graph, slider, menu, tabs, richtext, debounce, click, encoder, rotary, quadrature, touch, gesture, drag, gui, ui, widgets, controls, form, lovyangfx, display, tft, esp32, rp2040, pico",
   "repository": {
     "type": "git",
     "url": "https://github.com/JasonBolbach/SuperGUI.git"
