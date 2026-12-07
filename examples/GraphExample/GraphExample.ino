@@ -39,8 +39,9 @@ SuperButton  BtnA(4, true), BtnB(5, true);   // active low
 
 SuperGraph graph(&lcd, 10, 10, 220, &lgfx::fonts::Font2, 100);
 
-// BeforeDraw: the graph asks for its next sample every 40 ms and redraws once (nothing is drawn inside the function).
-void nextSample(void*) { static int n = 0; graph.AddSample(sin(n++ * 0.15f) * 10); }       // one sample per pixel scrolls the line
+// BeforeDraw: the graph asks for its next samples every 40 ms and redraws once (nothing is drawn inside the function).
+// Two series (up to 4): AddSamples(a, b, ...) adds one value to each line; AddSample(v) would set the first line only.
+void nextSample(void*) { static int n = 0; graph.AddSamples(sin(n * 0.15f) * 10, cos(n * 0.15f) * 6); ++n; }   // one sample per pixel scrolls the lines
 
 void setup() {
   Serial.begin(115200);
@@ -49,6 +50,7 @@ void setup() {
   Enc.Begin(); BtnA.Begin(INPUT_PULLUP); BtnB.Begin(INPUT_PULLUP);
   graph.SetLabel("Signal");
   graph.SetBorder(1, TFT_WHITE);
+  graph.SetSeries(2);  graph.ColLine = TFT_CYAN;  graph.ColLine2 = TFT_YELLOW;
   graph.ShowRange = true;
   graph.SetOnBeforeDraw(nextSample);  graph.SetPollMs(40);
 }

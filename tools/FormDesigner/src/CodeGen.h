@@ -86,7 +86,7 @@ inline std::vector<EventDef> EventsOf(const DControl& c) {
             { C_LABEL, "%s.SetText(\"...\")" }, { C_PUSHBUTTON, "%s.SetEnabled(allowed)" }, { C_CHECKBOX, "%s.SetChecked(state)" }, { C_RADIO, "%s.SetChecked(state)" },
             { C_PROGRESS, "%s.SetValue(percent)" }, { C_SPINBOX, "%s.SetValue(n)" }, { C_SLIDER, "%s.SetValue(n)" }, { C_TEXTBOX, "%s.SetText(\"...\")" },
             { C_INPUTBOX, "%s.SetValue(\"...\")" }, { C_TIMEBOX, "%s.SetTime(h, m, s)" }, { C_DATEBOX, "%s.SetDate(y, m, d)" }, { C_LISTBOX, "%s.SetSelected(i)" },
-            { C_COMBOBOX, "%s.SetSelected(i)" }, { C_TABBAR, "%s.SetSelected(i)" }, { C_GAUGE, "%s.SetValue(reading)" }, { C_GRAPH, "%s.AddSample(reading)" },
+            { C_COMBOBOX, "%s.SetSelected(i)" }, { C_TABBAR, "%s.SetSelected(i)" }, { C_GAUGE, "%s.SetValue(reading)" }, { C_GRAPH, "%s.AddSample(reading) or %s.AddSamples(a, b, c, d) for several series" },
             { C_USERDRAW, "%s.Repaint()" }, { C_COLORPICKER, "%s.SetColor565(c)" }, { C_DIAL, "%s.SetPointerValue(0, v), %s.SetTime(h, m, s) or %s.SetHeading(degrees)" } };
         std::string e = "%s.SetVisible(true)";
         for (const auto& x : ex) if (x.type == c.type) e = x.example;
@@ -196,11 +196,13 @@ inline void EmitExtras(std::ostringstream& o, const DControl& c) {
         if (XFloat(c, "faceRotation") != 0.0) o << "        " << n << ".SetFaceRotation(" << FloatLit(XFloat(c, "faceRotation")) << ");\n";
     }
     if (c.type == C_GRAPH) {
+        if (XInt(c, "series") > 1) o << "        " << n << ".SetSeries(" << XInt(c, "series") << ");\n";            // (before SetCapacity: both clear the samples)
         if (XSet(c, "capacity")) o << "        " << n << ".SetCapacity(" << XInt(c, "capacity") << ");\n";
         if (!XBool(c, "autoRange")) o << "        " << n << ".SetRange(" << FloatLit(XFloat(c, "rangeMin")) << ", " << FloatLit(XFloat(c, "rangeMax")) << ");\n";
         if (!XBool(c, "showGrid")) o << "        " << n << ".ShowGrid = false;\n";
         if (XBool(c, "showRange")) o << "        " << n << ".ShowRange = true;\n";
         if (XSet(c, "lineColor")) o << "        " << n << ".ColLine = " << HexColor((uint16_t)XInt(c, "lineColor")) << ";\n";
+        for (int s = 2; s <= (int)XInt(c, "series"); ++s) { std::string k = "lineColor" + std::to_string(s); if (XSet(c, k.c_str())) o << "        " << n << ".ColLine" << s << " = " << HexColor((uint16_t)XInt(c, k.c_str())) << ";\n"; }
         if (XSet(c, "gridColor")) o << "        " << n << ".ColGrid = " << HexColor((uint16_t)XInt(c, "gridColor")) << ";\n";
     }
     if (c.type == C_PROGRESS) {

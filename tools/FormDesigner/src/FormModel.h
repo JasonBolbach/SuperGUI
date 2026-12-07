@@ -253,7 +253,11 @@ static const ExtraDef GRAPH_EXTRAS[] = {
     { "rangeMax",   "Range to",      PK_FLOAT, "100",    -999999, 999999, "" },
     { "showGrid",   "Grid",          PK_BOOL,  "true",   0, 1, "No|Yes" },
     { "showRange",  "Show range",    PK_BOOL,  "false",  0, 1, "No|Yes" },
-    { "lineColor",  "Line color",    PK_COLOR, "0x07FF", 0, 0, "" },
+    { "series",     "Series",        PK_INT,   "1",      1, 4, "" },                       // number of lines (SuperGraph::MAX_SERIES)
+    { "lineColor",  "Line color",    PK_COLOR, "0x07FF", 0, 0, "" },                    // series 1
+    { "lineColor2", "Line 2 color",  PK_COLOR, "0xFFE0", 0, 0, "" },
+    { "lineColor3", "Line 3 color",  PK_COLOR, "0xF81F", 0, 0, "" },
+    { "lineColor4", "Line 4 color",  PK_COLOR, "0x07E0", 0, 0, "" },
     { "gridColor",  "Grid color",    PK_COLOR, "0x2104", 0, 0, "" },
     { "preview",    "Preview data",  PK_ENUM,  "0",      0, 3, "Sine|Rising|Noise|None" },   // the DESIGNER only: sample data so the graph shows something (not generated)
 };

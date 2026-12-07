@@ -179,13 +179,16 @@ inline std::unique_ptr<SuperControl> MakeControl(lgfx::LovyanGFX* dst, const DCo
         break; }
     case C_GRAPH: {
         auto* g = static_cast<SuperGraph*>(p.get());
-        g->ShowGrid = XBool(c, "showGrid"); g->ShowRange = XBool(c, "showRange"); g->ColLine = (uint16_t)XInt(c, "lineColor"); g->ColGrid = (uint16_t)XInt(c, "gridColor");
+        g->ShowGrid = XBool(c, "showGrid"); g->ShowRange = XBool(c, "showRange"); g->ColLine = (uint16_t)XInt(c, "lineColor"); g->ColLine2 = (uint16_t)XInt(c, "lineColor2"); g->ColLine3 = (uint16_t)XInt(c, "lineColor3"); g->ColLine4 = (uint16_t)XInt(c, "lineColor4"); g->ColGrid = (uint16_t)XInt(c, "gridColor");
+        int ns = (int)XInt(c, "series"); g->SetSeries(ns);
         int cap = (int)XInt(c, "capacity"); if (cap > 0) g->SetCapacity(cap);
         if (!XBool(c, "autoRange")) g->SetRange((float)XFloat(c, "rangeMin"), (float)XFloat(c, "rangeMax"));
         int n = cap > 0 ? cap : c.w, kind = (int)XInt(c, "preview"); unsigned rnd = 12345;     // sample data so the designer shows a graph (not generated)
         for (int i = 0; i < n && kind != 3; ++i) {
-            float v = kind == 0 ? 50.f + 40.f * std::sin(i * 0.12f) : kind == 1 ? 5.f + 90.f * i / std::max(1, n - 1) : (rnd = rnd * 1103515245u + 12345u, (float)((rnd >> 8) % 1000) / 10.f);
-            g->AddSample(v, false);
+            float v[SuperGraph::MAX_SERIES];
+            for (int s = 0; s < ns; ++s)                                                        // each series is shifted so the lines can be told apart
+                v[s] = kind == 0 ? 50.f + 40.f * std::sin(i * 0.12f + s * 1.3f) : kind == 1 ? std::fmod(5.f + 90.f * i / std::max(1, n - 1) + s * 25.f, 100.f) : (rnd = rnd * 1103515245u + 12345u, (float)((rnd >> 8) % 1000) / 10.f);
+            g->AddSamples(v, false);
         }
         break; }
     case C_COLORPICKER: static_cast<SuperColorPicker*>(p.get())->SetColor565((uint16_t)XInt(c, "value")); break;
